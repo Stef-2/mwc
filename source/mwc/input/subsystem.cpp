@@ -95,6 +95,31 @@ namespace mwc {
 
       return buffer;
     }
+    auto extract_mesh_geometry(const usd::UsdGeomMesh& a_usd_mesh) -> dynamic_host_mesh_st {
+      // vertex indices must be present
+      auto usd_indices = usd::VtArray<sint32_t> {};
+      const auto indices_extraction_result = a_usd_mesh.GetFaceVertexIndicesAttr().Get(&usd_indices);
+      contract_assert(indices_extraction_result);
+
+      // vertex positions must be present
+      auto usd_vertex_positions = usd::VtArray<usd::GfVec3f> {};
+      const auto position_extraction_result = a_usd_mesh.GetPointsAttr().Get(&usd_vertex_positions);
+      contract_assert(position_extraction_result);
+
+      // normals may be defined either as a mesh attribute or a primvar, with the latter taking precedence
+      auto usd_vertex_normals = usd::VtArray<usd::GfVec3f> {};
+      const auto usd_vertex_normal_attribute = a_usd_mesh.GetNormalsAttr();
+      const auto usd_vertex_normal_primvar = usd::UsdGeomPrimvar {usd_vertex_normal_attribute};
+      if (usd_vertex_normal_primvar.HasValue()) {
+        // handle indexed normals
+        auto usd_normal_indices = usd::VtArray<sint32_t> {};
+        const auto indexed_normal_primvar = usd_vertex_normal_primvar.GetIndices(&usd_normal_indices);
+
+        usd_vertex_normal_primvar.Get(&usd_vertex_normals);
+      } else {
+        usd_vertex_normal_attribute.Get(&usd_vertex_normals);
+      }
+    }
     auto read_scene_file(const file_path_t& a_filepath,
                          const input_subsystem_st::filesystem_st::scene_processing_configuration_st& a_configuration) -> void {
       // load the scene
@@ -105,14 +130,15 @@ namespace mwc {
       auto native_scene = scene_st {resource_st {a_filepath, a_filepath.filename().string()}};
 
       // parse meshes
-      auto unique_mesh_reference_map = unordered_multimap_t<usd::UsdGeomMesh, usd::UsdPrim> {}
+      auto unique_mesh_reference_map = unordered_multimap_t<usd::UsdGeomMesh, usd::UsdGeomXformable> {};
       for (const auto& primitive : stage_ptr->Traverse()) {
         if (primitive.IsA<usd::UsdGeomMesh>()) {
           const auto mesh = usd::UsdGeomMesh {primitive};
           const auto primvars_api = usd::UsdGeomPrimvarsAPI {mesh};
-          const auto shade_material_binding_api = pxr::UsdShadeMaterialBindingAPI {mesh};
+          const auto transformable_api = usd::UsdGeomXformable {mesh};
+          const auto shade_material_binding_api = usd::UsdShadeMaterialBindingAPI {mesh};
 
-          const auto usd_indices = pxr::VtArray<sint32_t> {};
+          const auto usd_indices = usd::VtArray<sint32_t> {};
           const auto indices_extraction_result = mesh.GetFaceVertexIndicesAttr().Get(&usd_indices);
 
           auto usd_vertices = usd::VtArray<usd::GfVec3f> {};

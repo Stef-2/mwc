@@ -20,7 +20,9 @@ export namespace usd {
   using pxr::UsdPrimRange;
 
   using pxr::UsdGeomMesh;
+  using pxr::UsdGeomPrimvar;
   using pxr::UsdGeomPrimvarsAPI;
+  using pxr::UsdGeomXformable;
   using pxr::UsdShadeMaterialBindingAPI;
   using pxr::VtArray;
 
