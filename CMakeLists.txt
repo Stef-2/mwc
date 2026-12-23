@@ -1,28 +1,13 @@
-cmake_minimum_required(VERSION 4.4 FATAL_ERROR)
+cmake_minimum_required(VERSION 4.5 FATAL_ERROR)
 include(CMakePrintHelpers)
 include(FetchContent)
 
 # cmake configuration
-set(CMAKE_CXX_STANDARD 26)
+set(PROJECT_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD ${PROJECT_CXX_STANDARD})
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 
-if (NOT CMAKE_EXPERIMENTAL_CXX_IMPORT_STD)
-    if (${CMAKE_VERSION} VERSION_GREATER_EQUAL 4.4)
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD f35a9ac6-8463-4d38-8eec-5d6008153e7d)
-    elseif (${CMAKE_VERSION} VERSION_GREATER_EQUAL 4.3)
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD 451f2fe2-a8a2-47c3-bc32-94786d8fc91b)
-    elseif (${CMAKE_VERSION} VERSION_GREATER_EQUAL 4.2)
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD d0edc3af-4c50-42ea-a356-e2862fe7a444)
-    elseif (${CMAKE_VERSION} VERSION_GREATER_EQUAL 4.0)
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD 1942b4fa-b2c5-4546-9385-83f254070067)
-    elseif (${CMAKE_VERSION} VERSION_GREATER_EQUAL 3.30)
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD 0e5b6991-d74f-4b3d-a41c-cf096e0b2508)
-    endif ()
-endif ()
-set(CMAKE_CXX_MODULE_STD TRUE)
-
 message("using cmake version: ${CMAKE_VERSION}")
-message("enabling CMAKE_EXPERIMENTAL_CXX_IMPORT_STD: ${CMAKE_EXPERIMENTAL_CXX_IMPORT_STD}")
 
 project(mwc LANGUAGES CXX)
 
@@ -30,6 +15,7 @@ project(mwc LANGUAGES CXX)
 set(CXX_HEADER_FILE_EXTENSION ".hpp")
 set(CXX_SOURCE_FILE_EXTENSION ".cpp")
 set(CXX_MODULE_FILE_EXTENSION ".cppm")
+set(MWC_ASSERT "contract_assert")
 set(MWC_DEBUG 1)
 set(MWC_LOG 1)
 
@@ -48,19 +34,16 @@ set(DATA_SHADER_DIR ${DATA_DIR}/shader)
 
 set(FETCHCONTENT_BASE_DIR ${EXTERNAL_SOURCE_DIR})
 
-# compile features
-add_compile_options(-std=c++26
+# compile options
+set(PROJECT_COMPILE_OPTIONS
         -fcontracts
         -freflection
         -fmodules
         -fstrict-enums
         -fmax-errors=1
         --embed-dir=${SOURCE_DIR}
+        -fcontract-evaluation-semantic=ignore
 )
-if (MINGW)
-    # fix OpenUSD dllimport declarations when compiling with mingw
-    add_compile_options(-mnop-fun-dllimport)
-endif ()
 
 # if logging is enabled, attempt to find the logging directory, if not present, generate one
 if (${MWC_LOG})
@@ -83,9 +66,6 @@ if (NOT EXISTS ${DATA_SHADER_DIR})
     file(MAKE_DIRECTORY ${DATA_SHADER_DIR})
 endif ()
 
-# assert
-set(MWC_ASSERT "contract_assert")
-
 # vulkan library
 find_package(Vulkan REQUIRED)
 if (NOT TARGET Vulkan::HppModule)
@@ -106,7 +86,7 @@ if (NOT TARGET Vulkan::HppModule)
             VULKAN_HPP_STD_MODULE=std.compat
             VULKAN_HPP_ASSERT=${MWC_ASSERT}
     )
-    target_compile_options(vulkan_cxx_module PRIVATE -w)
+    target_compile_options(vulkan_cxx_module PRIVATE -w ${PROJECT_COMPILE_OPTIONS})
     target_include_directories(vulkan_cxx_module PUBLIC ${Vulkan_INCLUDE_DIR})
     target_link_libraries(vulkan_cxx_module PUBLIC Vulkan::Vulkan)
 endif ()
@@ -141,7 +121,7 @@ target_compile_definitions(vkfw_cxx_module PUBLIC
         assert=${MWC_ASSERT}
         VKFW_INLINE=inline
 )
-target_compile_options(vkfw_cxx_module PRIVATE -w)
+target_compile_options(vkfw_cxx_module PRIVATE -w ${PROJECT_COMPILE_OPTIONS})
 target_include_directories(vkfw_cxx_module PUBLIC ${vkfw_SOURCE_DIR}/include/vkfw)
 target_link_libraries(vkfw_cxx_module PRIVATE vulkan_cxx_module)
 
@@ -165,7 +145,7 @@ target_compile_definitions(vma_cxx_module PRIVATE
         #VMA_ASSERT=${MWC_ASSERT}
         assert=VMA_ASSERT
 )
-target_compile_options(vma_cxx_module PRIVATE -w)
+target_compile_options(vma_cxx_module PRIVATE -w ${PROJECT_COMPILE_OPTIONS})
 target_link_libraries(vma_cxx_module PRIVATE vulkan_cxx_module)
 
 #glm library
@@ -181,9 +161,8 @@ target_compile_definitions(glm_cxx_module PUBLIC
         GLM_EXT_INLINE_NAMESPACE
         GLM_GTX_INLINE_NAMESPACE
 )
-target_compile_options(glm_cxx_module PRIVATE -w)
+target_compile_options(glm_cxx_module PRIVATE -w ${PROJECT_COMPILE_OPTIONS})
 target_sources(glm_cxx_module PUBLIC FILE_SET CXX_MODULES BASE_DIRS ${glm_INCLUDE_DIR} FILES ${glm_INCLUDE_DIR}/glm/glm.cppm)
-
 
 # fastgltf library
 #[[
@@ -242,21 +221,35 @@ target_sources(imgui_cxx_module PUBLIC FILE_SET CXX_MODULES BASE_DIRS ${imgui_mo
         ${imgui_module_SOURCE_DIR}/generated/backends/imgui_impl_glfw.cppm
         ${imgui_module_SOURCE_DIR}/generated/backends/imgui_impl_vulkan.cppm
 )
+target_compile_options(imgui_cxx_module PRIVATE -w ${PROJECT_COMPILE_OPTIONS})
 target_link_libraries(imgui_cxx_module PRIVATE
         imgui_static
         vulkan_cxx_module
 )
 
-# tbb library
-#find_package(TBB CONFIG REQUIRED)
-# open usd library
-#set(PXR_FIND_TBB_IN_CONFIG OFF)
-find_package(pxr CONFIG REQUIRED)
-
 # shader slang library
 find_package(slang CONFIG REQUIRED)
 
-#find_package(LightUSD REQUIRED)
+# lightusd library
+add_compile_definitions(TINYVDB_THREAD_PTHREAD=1)
+FetchContent_Declare(
+        lightusd
+        GIT_REPOSITORY https://github.com/lighttransport/LightUSD
+        GIT_TAG main
+        GIT_SHALLOW TRUE
+)
+set(LIGHTUSD_WITH_USDVOL OFF CACHE BOOL "" FORCE)
+set(LIGHTUSD_WITH_TYDRA ON CACHE BOOL "" FORCE)
+set(LIGHTUSD_WITH_AUDIO ON CACHE BOOL "" FORCE)
+set(LIGHTUSD_WITH_BUILTIN_IMAGE_LOADER ON CACHE BOOL "" FORCE)
+set(LIGHTUSD_BUILD_EXAMPLES ON CACHE BOOL "" FORCE)
+set(LIGHTUSD_ENABLE_NATIVE_SIMD OFF CACHE BOOL "" FORCE)
+# lightusd dependencies don't work well with modern C++ versions, 17 is tested and works fine
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+FetchContent_MakeAvailable(lightusd)
+set(CMAKE_CXX_STANDARD 26)
+
 # ========== project executable ==========
 add_executable(${PROJECT_NAME})
 # project include directories
@@ -271,7 +264,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 )
 # project compile options
 target_compile_options(${PROJECT_NAME} PRIVATE
-        -fcontract-evaluation-semantic=ignore
+        ${PROJECT_COMPILE_OPTIONS}
 )
 # project compile definitions
 target_compile_definitions(${PROJECT_NAME} PRIVATE
@@ -288,16 +281,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         vma_cxx_module
         glm_cxx_module
         glfw
-        #        C:/Users/stefan.stajcic/dev/usd/lib/tbb.lib
-        usd
-        usd_ms
         imgui_static
         imgui_cxx_module
         slang::slang
         GPUOpen::VulkanMemoryAllocator
         Vulkan::Vulkan
-        #        lightusd::lightusd_static
-        #        ${LIGHTUSD_TARGET_STATIC}
+        lightusd::core
+        #lightusd_textools
 )
 # mingw specific
 if (MINGW)
@@ -305,11 +295,3 @@ if (MINGW)
             stdc++exp
     )
 endif ()
-#[[
-add_executable(test ${mwc_SOURCE_DIR}/source/test.cpp
-        #/home/billy/dev/mwc/source/mwc/graphics/vulkan/vma_implementation.cpp
-)
-#target_include_directories(test PUBLIC ${SOURCE_DIR})
-#target_sources(test PRIVATE FILE_SET CXX_MODULES BASE_DIRS ${MODULE_DIR} FILES ${MODULE_SOURCES})
-
-target_link_libraries(test PRIVATE vma_cxx_module)]]
