@@ -288,8 +288,11 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
                       imgui_static
                       imgui_cxx_module
                       slang::slang
+                      #                      slang::slangd
+                      #                      slang::slangc
                       #GPUOpen::VulkanMemoryAllocator
                       #Vulkan::Vulkan
+                      
                       lightusd::core
                       #lightusd_textools
 )
