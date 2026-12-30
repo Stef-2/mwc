@@ -60,6 +60,7 @@ namespace mwc {
           const auto instance_create_info = vk::InstanceCreateInfo {vk::InstanceCreateFlags {}, &application_info,
                                                                     a_configuration.m_required_layers, combined_extensions};
           const auto [result, instance] = vk::createInstance(instance_create_info);
+          contract_assert(result == vk::Result::eSuccess);
           // initialize vulkan dynamic dispatcher with instance level function pointers
           default_dispatcher().init(instance);
 

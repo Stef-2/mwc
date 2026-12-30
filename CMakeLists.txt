@@ -292,7 +292,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
                       #                      slang::slangc
                       #GPUOpen::VulkanMemoryAllocator
                       #Vulkan::Vulkan
-                      
+
                       lightusd::core
                       #lightusd_textools
 )
@@ -305,6 +305,8 @@ endif ()
 
 # notes
 #[[
+    give up any hopes of building and using open usd on windows through mingw-gcc
+
     in case of multiple symbol definitions involving <format>:
       remove [static] from:
         static constexpr char32_t __replace = U'\uFFFD';

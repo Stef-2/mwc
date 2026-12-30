@@ -3,11 +3,15 @@
 
 namespace {
   auto clamp_image_count(const mwc::graphics::vulkan::swapchain_ct::image_index_t a_image_count,
-                         const mwc::graphics::vulkan::surface_ct& a_surface) {
+                         const mwc::graphics::vulkan::surface_ct& a_surface) pre(a_image_count > 0) {
+    constexpr auto sane_upper_bound = mwc::graphics::vulkan::swapchain_ct::image_index_t {8};
     const auto& surface_capabilities
       = a_surface.capabilities().m_capabilities_chain.get<vk::SurfaceCapabilities2KHR>().surfaceCapabilities;
 
-    return std::clamp(a_image_count, surface_capabilities.minImageCount, surface_capabilities.maxImageCount);
+    // according to vulkan documentation, maxImageCount = 0 indicates no upper bound
+    const auto upper_bound = surface_capabilities.maxImageCount == 0 ? sane_upper_bound : surface_capabilities.maxImageCount;
+
+    return std::clamp(a_image_count, surface_capabilities.minImageCount, upper_bound);
   }
 }
 
